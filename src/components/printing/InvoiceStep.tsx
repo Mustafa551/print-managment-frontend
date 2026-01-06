@@ -195,6 +195,16 @@ Thank you for using Student Print Center!
   // Debug log to see the structure
   console.log('Invoice data:', invoice);
   console.log('Active options:', activeOptions);
+  console.log('Active options length:', activeOptions?.length);
+  console.log('Active options type:', typeof activeOptions);
+  console.log('Is array?', Array.isArray(activeOptions));
+  
+  // Log each option individually
+  if (activeOptions && Array.isArray(activeOptions)) {
+    activeOptions.forEach((option, index) => {
+      console.log(`Option ${index}:`, option);
+    });
+  }
 
   return (
     <div className="animate-fade-in">
@@ -287,6 +297,8 @@ Thank you for using Student Print Center!
                 <Printer className="w-5 h-5 text-primary" />
                 <h3 className="font-semibold text-foreground">Order Breakdown</h3>
               </div>
+             
+              
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -300,28 +312,72 @@ Thank you for using Student Print Center!
                     </tr>
                   </thead>
                   <tbody>
-                    {activeOptions && activeOptions.length > 0 ? (
-                      activeOptions.map((option) => {
+                    {(() => {
+                      console.log('Rendering table body, activeOptions:', activeOptions);
+                      
+                      if (!activeOptions) {
+                        console.log('No activeOptions');
                         return (
-                          <tr key={option.type} className="border-b border-border/50">
-                            <td className="py-2 px-3">{option.label}</td>
-                            <td className="py-2 px-3 text-center">{option.pages}</td>
-                            <td className="py-2 px-3 text-center">{option.quantity}</td>
-                            <td className="py-2 px-3 text-center">
-                              {option.isDoubleSided ? 'Double' : 'Single'}
+                          <tr>
+                            <td colSpan={6} className="py-4 px-3 text-center text-muted-foreground">
+                              No print options data available.
                             </td>
-                            <td className="py-2 px-3 text-center">{option.totalSheets}</td>
-                            <td className="py-2 px-3 text-right">Rs. {option.subtotal.toLocaleString('en-IN')}</td>
                           </tr>
                         );
-                      })
-                    ) : (
-                      <tr>
-                        <td colSpan={6} className="py-4 px-3 text-center text-muted-foreground">
-                          No print options found. Please go back and configure your print options.
-                        </td>
-                      </tr>
-                    )}
+                      }
+                      
+                      if (!Array.isArray(activeOptions)) {
+                        console.log('activeOptions is not an array:', typeof activeOptions);
+                        return (
+                          <tr>
+                            <td colSpan={6} className="py-4 px-3 text-center text-muted-foreground">
+                              Print options data format error.
+                            </td>
+                          </tr>
+                        );
+                      }
+                      
+                      if (activeOptions.length === 0) {
+                        console.log('activeOptions array is empty');
+                        return (
+                          <tr>
+                            <td colSpan={6} className="py-4 px-3 text-center text-muted-foreground">
+                              No print options configured.
+                            </td>
+                          </tr>
+                        );
+                      }
+                      
+                      console.log('Rendering', activeOptions.length, 'options');
+                      
+                      return activeOptions.map((option, index) => {
+                        console.log(`Rendering option ${index}:`, option);
+                        
+                        try {
+                          return (
+                            <tr key={option.type || index} className="border-b border-border/50">
+                              <td className="py-2 px-3">{option.label || 'Unknown'}</td>
+                              <td className="py-2 px-3 text-center">{option.pages || 0}</td>
+                              <td className="py-2 px-3 text-center">{option.quantity || 1}</td>
+                              <td className="py-2 px-3 text-center">
+                                {option.isDoubleSided ? 'Double' : 'Single'}
+                              </td>
+                              <td className="py-2 px-3 text-center">{option.totalSheets || 0}</td>
+                              <td className="py-2 px-3 text-right">Rs. {(option.subtotal || 0).toLocaleString('en-IN')}</td>
+                            </tr>
+                          );
+                        } catch (error) {
+                          console.error('Error rendering option:', error, option);
+                          return (
+                            <tr key={index}>
+                              <td colSpan={6} className="py-2 px-3 text-center text-red-500">
+                                Error rendering option {index + 1}
+                              </td>
+                            </tr>
+                          );
+                        }
+                      });
+                    })()}
                   </tbody>
                   <tfoot>
                     <tr className="bg-primary/5">
