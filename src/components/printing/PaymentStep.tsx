@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { usePrinting } from '@/contexts/PrintingContext';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,8 +20,43 @@ export const PaymentStep = () => {
   } = usePrinting();
   const { toast } = useToast();
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+
+  // Check payment status when component mounts
+  useEffect(() => {
+    checkPaymentStatus();
+  }, []);
+
+  const checkPaymentStatus = async () => {
+    setIsCheckingStatus(true);
+    
+    try {
+      const response = await paymentApi.getPaymentStatus(orderId);
+      
+      if (response.success && response.data) {
+        if (response.data.paymentStatus === 'paid') {
+          setPaymentStatus('paid');
+          console.log('Order is already paid');
+        }
+      }
+    } catch (error) {
+      // If error checking status, assume unpaid (could be 404 if no payment record exists)
+      console.log('No payment record found or error checking status:', error);
+    } finally {
+      setIsCheckingStatus(false);
+    }
+  };
 
   const handlePayment = async () => {
+    // Check if already paid before processing
+    if (paymentStatus === 'paid') {
+      toast({
+        title: 'Already Paid',
+        description: 'This order has already been paid.',
+      });
+      return;
+    }
+
     setIsProcessing(true);
     
     try {
@@ -47,11 +82,20 @@ export const PaymentStep = () => {
       console.error('Error processing payment:', error);
       
       if (error instanceof ApiError) {
-        toast({
-          title: 'Payment Failed',
-          description: error.message,
-          variant: 'destructive',
-        });
+        if (error.status === 409) {
+          // Order already paid - update local state
+          setPaymentStatus('paid');
+          toast({
+            title: 'Payment Already Processed',
+            description: 'This order has already been paid.',
+          });
+        } else {
+          toast({
+            title: 'Payment Failed',
+            description: error.message,
+            variant: 'destructive',
+          });
+        }
       } else {
         toast({
           title: 'Payment Error',
@@ -72,17 +116,26 @@ export const PaymentStep = () => {
           <CardDescription>Complete your payment to confirm the order</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6 pt-6">
-          {/* Order Summary */}
-          <div className="bg-muted/50 rounded-xl p-6 border border-border">
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-muted-foreground">Order ID</span>
-              <span className="font-mono font-semibold">{orderId}</span>
+          {isCheckingStatus ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="text-center">
+                <Loader2 className="w-8 h-8 animate-spin mx-auto mb-3 text-primary" />
+                <p className="text-muted-foreground">Checking payment status...</p>
+              </div>
             </div>
-            <div className="flex items-center justify-between text-xl">
-              <span className="font-medium">Amount to Pay</span>
-              <span className="font-bold text-primary">Rs. {getTotalCost().toLocaleString('en-IN')}</span>
-            </div>
-          </div>
+          ) : (
+            <>
+              {/* Order Summary */}
+              <div className="bg-muted/50 rounded-xl p-6 border border-border">
+                <div className="flex items-center justify-between mb-4">
+                  <span className="text-muted-foreground">Order ID</span>
+                  <span className="font-mono font-semibold">{orderId}</span>
+                </div>
+                <div className="flex items-center justify-between text-xl">
+                  <span className="font-medium">Amount to Pay</span>
+                  <span className="font-bold text-primary">Rs. {getTotalCost().toLocaleString('en-IN')}</span>
+                </div>
+              </div>
 
           {/* Payment Status */}
           <div className="flex justify-center">
@@ -128,6 +181,25 @@ export const PaymentStep = () => {
                   </>
                 )}
               </Button>
+              <Button 
+                variant="outline" 
+                onClick={checkPaymentStatus} 
+                size="sm" 
+                className="gap-2"
+                disabled={isProcessing || isCheckingStatus}
+              >
+                {isCheckingStatus ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Checking...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    Check Payment Status
+                  </>
+                )}
+              </Button>
               <p className="text-xs text-muted-foreground text-center">
                 This is a mock payment. No actual transaction will occur.
               </p>
@@ -153,13 +225,15 @@ export const PaymentStep = () => {
               </div>
             </div>
           )}
+          </>
+          )}
 
           <div className="flex justify-between pt-4">
             <Button 
               variant="outline" 
               onClick={prevStep} 
               className="gap-2"
-              disabled={isProcessing}
+              disabled={isProcessing || isCheckingStatus}
             >
               <ArrowLeft className="w-4 h-4" />
               Back
@@ -168,7 +242,7 @@ export const PaymentStep = () => {
               onClick={nextStep} 
               size="lg" 
               className="gap-2"
-              disabled={paymentStatus === 'unpaid' || isProcessing}
+              disabled={paymentStatus === 'unpaid' || isProcessing || isCheckingStatus}
             >
               Choose Delivery
               <ArrowRight className="w-4 h-4" />
