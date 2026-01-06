@@ -35,6 +35,9 @@ export interface CreatePrintOrderRequest {
 }
 
 export interface UpdatePrintOrderRequest {
+  printType?: 'book' | 'document';
+  bookDetails?: BookDetails;
+  uploadedFile?: UploadedFile;
   printOptions?: PrintOption[];
   totalPages?: number;
   totalCost?: number;

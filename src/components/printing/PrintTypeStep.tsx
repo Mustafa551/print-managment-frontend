@@ -142,6 +142,40 @@ export const PrintTypeStep = () => {
         estimatedCompletion: getEstimatedCompletion(),
       };
 
+      // First try to get existing order
+      try {
+        const existingOrder = await printOrderApi.getById(orderId);
+        if (existingOrder.success && existingOrder.data) {
+          // Order exists, update it instead
+          const updateData = {
+            printType,
+            bookDetails: printType === 'book' ? bookDetails : undefined,
+            uploadedFile: printType === 'document' ? uploadedFile : undefined,
+            printOptions,
+            totalPages: getTotalPages(),
+            totalCost: getTotalCost(),
+            estimatedCompletion: getEstimatedCompletion(),
+          };
+          
+          const response = await printOrderApi.update(orderId, updateData);
+          
+          if (response.success) {
+            toast({
+              title: 'Print order updated!',
+              description: `Order ${orderId} has been updated with your changes.`,
+            });
+            nextStep();
+          }
+          return;
+        }
+      } catch (error) {
+        // Order doesn't exist, continue with creation
+        if (error instanceof ApiError && error.status !== 404) {
+          throw error;
+        }
+      }
+
+      // Create new order if it doesn't exist
       const response = await printOrderApi.create(orderData);
       
       if (response.success) {
