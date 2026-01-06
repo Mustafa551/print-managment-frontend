@@ -78,6 +78,8 @@ export interface InvoiceApiResponse {
       pages: number;
       quantity: number;
       isDoubleSided: boolean;
+      effectivePages: number;
+      totalSheets: number;
       subtotal: number;
     }>;
     summary: {

@@ -28,16 +28,24 @@ export const InvoiceStep = () => {
 
   // Generate invoice when component mounts
   useEffect(() => {
-    generateInvoice();
+    // Add a small delay to ensure print options are saved
+    const timer = setTimeout(() => {
+      generateInvoice();
+    }, 500);
+    
+    return () => clearTimeout(timer);
   }, []);
 
   const generateInvoice = async () => {
     setIsGenerating(true);
     
     try {
+      console.log('Generating invoice for order:', orderId);
+      
       const response = await invoiceApi.generate(orderId);
       
       if (response.success && response.data) {
+        console.log('Invoice generated successfully:', response.data);
         setInvoice(response.data);
         toast({
           title: 'Invoice generated!',
@@ -183,6 +191,10 @@ Thank you for using Student Print Center!
   }
 
   const activeOptions = invoice.invoiceData.printOptions;
+  
+  // Debug log to see the structure
+  console.log('Invoice data:', invoice);
+  console.log('Active options:', activeOptions);
 
   return (
     <div className="animate-fade-in">
@@ -288,20 +300,28 @@ Thank you for using Student Print Center!
                     </tr>
                   </thead>
                   <tbody>
-                    {activeOptions.map((option) => {
-                      return (
-                        <tr key={option.type} className="border-b border-border/50">
-                          <td className="py-2 px-3">{option.label}</td>
-                          <td className="py-2 px-3 text-center">{option.pages}</td>
-                          <td className="py-2 px-3 text-center">{option.quantity}</td>
-                          <td className="py-2 px-3 text-center">
-                            {option.isDoubleSided ? 'Double' : 'Single'}
-                          </td>
-                          <td className="py-2 px-3 text-center">{option.totalSheets}</td>
-                          <td className="py-2 px-3 text-right">Rs. {option.subtotal.toLocaleString('en-IN')}</td>
-                        </tr>
-                      );
-                    })}
+                    {activeOptions && activeOptions.length > 0 ? (
+                      activeOptions.map((option) => {
+                        return (
+                          <tr key={option.type} className="border-b border-border/50">
+                            <td className="py-2 px-3">{option.label}</td>
+                            <td className="py-2 px-3 text-center">{option.pages}</td>
+                            <td className="py-2 px-3 text-center">{option.quantity}</td>
+                            <td className="py-2 px-3 text-center">
+                              {option.isDoubleSided ? 'Double' : 'Single'}
+                            </td>
+                            <td className="py-2 px-3 text-center">{option.totalSheets}</td>
+                            <td className="py-2 px-3 text-right">Rs. {option.subtotal.toLocaleString('en-IN')}</td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={6} className="py-4 px-3 text-center text-muted-foreground">
+                          No print options found. Please go back and configure your print options.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                   <tfoot>
                     <tr className="bg-primary/5">
@@ -328,6 +348,19 @@ Thank you for using Student Print Center!
             Back
           </Button>
           <div className="flex gap-3">
+            <Button 
+              variant="outline" 
+              onClick={generateInvoice} 
+              className="gap-2"
+              disabled={isGenerating}
+            >
+              {isGenerating ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Receipt className="w-4 h-4" />
+              )}
+              Regenerate Invoice
+            </Button>
             <Button 
               variant="secondary" 
               onClick={handleDownloadInvoice} 

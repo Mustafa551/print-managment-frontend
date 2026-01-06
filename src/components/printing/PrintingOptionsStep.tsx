@@ -66,6 +66,9 @@ export const PrintingOptionsStep = () => {
         estimatedCompletion: getEstimatedCompletion(),
       };
 
+      console.log('Sending print options update:', updateData);
+      console.log('Print options details:', printOptions);
+
       const response = await printOrderApi.update(orderId, updateData);
       
       if (response.success) {
