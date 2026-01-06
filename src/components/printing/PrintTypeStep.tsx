@@ -142,6 +142,8 @@ export const PrintTypeStep = () => {
         estimatedCompletion: getEstimatedCompletion(),
       };
 
+      console.log('Creating order with data:', orderData);
+
       // First try to get existing order
       try {
         const existingOrder = await printOrderApi.getById(orderId);

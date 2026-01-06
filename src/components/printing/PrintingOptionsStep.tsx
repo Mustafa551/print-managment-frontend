@@ -25,6 +25,7 @@ export const PrintingOptionsStep = () => {
     uploadedFile,
     orderId,
     getTotalPages,
+    getAvailablePages,
     getTotalCost,
     getEstimatedCompletion,
     nextStep, 
@@ -33,23 +34,74 @@ export const PrintingOptionsStep = () => {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
 
-  const suggestedPages = printType === 'book' 
-    ? bookDetails?.totalPages || 0 
-    : uploadedFile?.pageCount || 0;
+  const suggestedPages = getAvailablePages();
+
+  // Calculate total pages selected across all print options
+  const getTotalSelectedPages = () => {
+    return printOptions.reduce((total, option) => total + (option.pages || 0), 0);
+  };
 
   const updateOption = (index: number, field: keyof PrintOption, value: number | boolean) => {
     const newOptions = [...printOptions];
+    
+    // If updating pages, validate against available pages
+    if (field === 'pages' && typeof value === 'number') {
+      const otherOptionsPages = printOptions
+        .filter((_, i) => i !== index)
+        .reduce((total, option) => total + (option.pages || 0), 0);
+      
+      const maxAllowedPages = suggestedPages - otherOptionsPages;
+      
+      if (value > maxAllowedPages) {
+        toast({
+          title: 'Page limit exceeded',
+          description: `You can only select up to ${maxAllowedPages} more pages. Total available: ${suggestedPages} pages.`,
+          variant: 'destructive',
+        });
+        return; // Don't update if exceeds limit
+      }
+    }
+    
     newOptions[index] = { ...newOptions[index], [field]: value };
     setPrintOptions(newOptions);
   };
 
   const handleContinue = async () => {
     const hasPages = printOptions.some(opt => opt.pages > 0);
+    const totalSelectedPages = getTotalSelectedPages();
+    
+    console.log('Print options validation:', {
+      printOptions,
+      hasPages,
+      totalSelectedPages,
+      suggestedPages,
+      getTotalPages: getTotalPages(),
+      getTotalCost: getTotalCost()
+    });
     
     if (!hasPages) {
       toast({
         title: 'Add pages to print',
         description: 'Please enter the number of pages for at least one print type.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    // Validate total pages don't exceed available pages
+    if (totalSelectedPages > suggestedPages) {
+      toast({
+        title: 'Too many pages selected',
+        description: `You've selected ${totalSelectedPages} pages, but only ${suggestedPages} pages are available. Please reduce the page count.`,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (totalSelectedPages === 0) {
+      toast({
+        title: 'No pages selected',
+        description: 'Please select at least one page to print.',
         variant: 'destructive',
       });
       return;
@@ -107,8 +159,20 @@ export const PrintingOptionsStep = () => {
           <CardDescription>
             Configure how you want your pages printed
             {suggestedPages > 0 && (
-              <span className="block mt-1 text-primary">
-                Suggested total: {suggestedPages} pages based on your selection
+              <span className="block mt-2">
+                <span className="text-primary font-medium">
+                  Available: {suggestedPages} pages
+                </span>
+                {getTotalSelectedPages() > 0 && (
+                  <span className="block mt-1">
+                    <span className={`font-medium ${getTotalSelectedPages() > suggestedPages ? 'text-destructive' : 'text-success'}`}>
+                      Selected: {getTotalSelectedPages()} pages
+                    </span>
+                    <span className="text-muted-foreground ml-2">
+                      ({suggestedPages - getTotalSelectedPages()} remaining)
+                    </span>
+                  </span>
+                )}
               </span>
             )}
           </CardDescription>
@@ -144,14 +208,26 @@ export const PrintingOptionsStep = () => {
                         </div>
                       </td>
                       <td className="py-4 px-4">
-                        <Input
-                          type="number"
-                          min="0"
-                          value={option.pages || ''}
-                          onChange={(e) => updateOption(index, 'pages', parseInt(e.target.value) || 0)}
-                          className="w-24 mx-auto text-center"
-                          placeholder="0"
-                        />
+                        <div className="relative">
+                          <Input
+                            type="number"
+                            min="0"
+                            max={suggestedPages}
+                            value={option.pages || ''}
+                            onChange={(e) => updateOption(index, 'pages', parseInt(e.target.value) || 0)}
+                            className={`w-24 mx-auto text-center ${
+                              getTotalSelectedPages() > suggestedPages 
+                                ? 'border-destructive focus:border-destructive' 
+                                : ''
+                            }`}
+                            placeholder="0"
+                          />
+                          {option.pages > 0 && (
+                            <div className="text-xs text-center mt-1 text-muted-foreground">
+                              of {suggestedPages}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="py-4 px-4">
                         <Input
@@ -180,11 +256,61 @@ export const PrintingOptionsStep = () => {
             </table>
           </div>
 
+          {/* Page Limit Warning */}
+          {suggestedPages > 0 && getTotalSelectedPages() > 0 && (
+            <div className={`rounded-lg p-4 border ${
+              getTotalSelectedPages() > suggestedPages
+                ? 'bg-destructive/10 border-destructive/20 text-destructive'
+                : getTotalSelectedPages() === suggestedPages
+                ? 'bg-warning/10 border-warning/20 text-warning'
+                : getTotalSelectedPages() > suggestedPages * 0.8
+                ? 'bg-yellow-50 border-yellow-200 text-yellow-800'
+                : 'bg-success/10 border-success/20 text-success'
+            }`}>
+              <div className="flex items-center gap-2 text-sm">
+                {getTotalSelectedPages() > suggestedPages ? (
+                  <>
+                    <span className="font-medium">⚠️ Page limit exceeded!</span>
+                    <span>You've selected {getTotalSelectedPages() - suggestedPages} pages more than available.</span>
+                  </>
+                ) : getTotalSelectedPages() === suggestedPages ? (
+                  <>
+                    <span className="font-medium">✅ All pages selected</span>
+                    <span>You're using all {suggestedPages} available pages.</span>
+                  </>
+                ) : getTotalSelectedPages() > suggestedPages * 0.8 ? (
+                  <>
+                    <span className="font-medium">⚡ Almost at limit</span>
+                    <span>You have {suggestedPages - getTotalSelectedPages()} pages remaining.</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-medium">✓ Pages selected</span>
+                    <span>{getTotalSelectedPages()} of {suggestedPages} pages selected.</span>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Summary Card */}
           <div className="flex justify-end">
             <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 min-w-[200px]">
               <div className="flex justify-between items-center mb-2">
-                <span className="text-muted-foreground">Total Pages:</span>
+                <span className="text-muted-foreground">Selected Pages:</span>
+                <span className={`font-semibold ${
+                  getTotalSelectedPages() > suggestedPages ? 'text-destructive' : 'text-foreground'
+                }`}>
+                  {getTotalSelectedPages()}
+                  {suggestedPages > 0 && (
+                    <span className="text-muted-foreground text-sm ml-1">
+                      / {suggestedPages}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between items-center mb-2">
+                <span className="text-muted-foreground">Print Pages:</span>
                 <span className="font-semibold">{getTotalPages()}</span>
               </div>
               <div className="flex justify-between items-center text-lg">
@@ -206,12 +332,22 @@ export const PrintingOptionsStep = () => {
               onClick={handleContinue} 
               size="lg" 
               className="gap-2"
-              disabled={isLoading}
+              disabled={isLoading || getTotalSelectedPages() > suggestedPages || getTotalSelectedPages() === 0}
             >
               {isLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
                   Saving Options...
+                </>
+              ) : getTotalSelectedPages() > suggestedPages ? (
+                <>
+                  Page Limit Exceeded
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              ) : getTotalSelectedPages() === 0 ? (
+                <>
+                  Select Pages First
+                  <ArrowRight className="w-4 h-4" />
                 </>
               ) : (
                 <>

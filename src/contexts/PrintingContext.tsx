@@ -46,6 +46,7 @@ interface PrintingContextType {
   orderId: string;
   
   getTotalPages: () => number;
+  getAvailablePages: () => number;
   getTotalCost: () => number;
   getEstimatedCompletion: () => string;
   
@@ -91,18 +92,24 @@ export const PrintingProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [orderId] = useState(generateOrderId());
 
   const getTotalPages = () => {
-    if (printType === 'book' && bookDetails) {
-      return bookDetails.totalPages;
-    }
-    if (printType === 'document' && uploadedFile) {
-      return uploadedFile.pageCount;
-    }
+    // Return the total calculated pages from print options (for billing)
     return printOptions.reduce((total, option) => {
       const effectivePages = option.isDoubleSided 
         ? Math.ceil(option.pages / 2) 
         : option.pages;
       return total + (effectivePages * option.quantity);
     }, 0);
+  };
+
+  const getAvailablePages = () => {
+    // Return available pages from book or document
+    if (printType === 'book' && bookDetails) {
+      return bookDetails.totalPages;
+    }
+    if (printType === 'document' && uploadedFile) {
+      return uploadedFile.pageCount;
+    }
+    return 0;
   };
 
   const getTotalCost = () => {
@@ -176,6 +183,7 @@ export const PrintingProvider: React.FC<{ children: ReactNode }> = ({ children }
         setCollectionDetails,
         orderId,
         getTotalPages,
+        getAvailablePages,
         getTotalCost,
         getEstimatedCompletion,
         nextStep,
