@@ -91,6 +91,12 @@ export const PrintingProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [orderId] = useState(generateOrderId());
 
   const getTotalPages = () => {
+    if (printType === 'book' && bookDetails) {
+      return bookDetails.totalPages;
+    }
+    if (printType === 'document' && uploadedFile) {
+      return uploadedFile.pageCount;
+    }
     return printOptions.reduce((total, option) => {
       const effectivePages = option.isDoubleSided 
         ? Math.ceil(option.pages / 2) 

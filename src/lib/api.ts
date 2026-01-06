@@ -1,4 +1,4 @@
-import { StudentDetails } from '@/types/printing';
+import { StudentDetails, PrintOption, BookDetails, UploadedFile, DeliveryDetails, CollectionDetails } from '@/types/printing';
 
 const API_BASE_URL = 'http://localhost:8000/api/v1';
 
@@ -15,6 +15,101 @@ export interface StudentApiResponse {
   department: string;
   email: string;
   phone: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface CreatePrintOrderRequest {
+  orderId: string;
+  studentId: string;
+  printType: 'book' | 'document';
+  bookDetails?: BookDetails;
+  uploadedFile?: UploadedFile;
+  printOptions: PrintOption[];
+  totalPages: number;
+  totalCost: number;
+  deliveryMethod?: 'delivery' | 'selfCollection';
+  deliveryDetails?: DeliveryDetails;
+  collectionDetails?: CollectionDetails;
+  estimatedCompletion: string;
+}
+
+export interface UpdatePrintOrderRequest {
+  printOptions?: PrintOption[];
+  totalPages?: number;
+  totalCost?: number;
+  deliveryMethod?: 'delivery' | 'selfCollection';
+  deliveryDetails?: DeliveryDetails;
+  collectionDetails?: CollectionDetails;
+  estimatedCompletion?: string;
+}
+
+export interface InvoiceApiResponse {
+  invoiceNumber: string;
+  orderId: string;
+  invoiceData: {
+    orderId: string;
+    studentDetails: {
+      name: string;
+      studentId: string;
+      department: string;
+      email: string;
+      phone: string;
+    };
+    printDetails: {
+      printType: string;
+      bookDetails?: {
+        title: string;
+        totalPages: number;
+      };
+      uploadedFile?: {
+        name: string;
+        size: number;
+        type: string;
+        pageCount: number;
+      };
+    };
+    printOptions: Array<{
+      type: string;
+      label: string;
+      pages: number;
+      quantity: number;
+      isDoubleSided: boolean;
+      subtotal: number;
+    }>;
+    summary: {
+      totalPages: number;
+      totalSheets: number;
+      subtotal: number;
+      tax: number;
+      totalAmount: number;
+      pricePerPage: number;
+    };
+    invoiceDate: string;
+    estimatedCompletion: string;
+  };
+  subtotal: number;
+  tax: number;
+  totalAmount: number;
+  invoiceStatus: 'generated' | 'sent' | 'paid' | 'cancelled';
+  generatedAt: string;
+  updatedAt?: string;
+}
+
+export interface PrintOrderApiResponse {
+  studentPhone?: string;
+  printType: 'book' | 'document';
+  bookDetails?: BookDetails;
+  uploadedFile?: UploadedFile;
+  printOptions: PrintOption[];
+  totalPages: number;
+  totalCost: number;
+  paymentStatus: 'unpaid' | 'paid';
+  deliveryMethod?: 'delivery' | 'selfCollection';
+  deliveryDetails?: DeliveryDetails;
+  collectionDetails?: CollectionDetails;
+  orderStatus: 'pending' | 'processing' | 'ready' | 'completed' | 'cancelled';
+  estimatedCompletion: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -88,6 +183,147 @@ export const studentApi = {
       });
 
       return await handleApiResponse<StudentApiResponse>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+};
+
+export const printOrderApi = {
+  // Create a new print order
+  create: async (orderData: CreatePrintOrderRequest): Promise<ApiResponse<PrintOrderApiResponse>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/print-orders`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(orderData),
+      });
+
+      return await handleApiResponse<PrintOrderApiResponse>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+
+  // Get print order by ID
+  getById: async (orderId: string): Promise<ApiResponse<PrintOrderApiResponse>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/print-orders/${encodeURIComponent(orderId)}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      return await handleApiResponse<PrintOrderApiResponse>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+
+  // Update print order
+  update: async (orderId: string, updates: UpdatePrintOrderRequest): Promise<ApiResponse<PrintOrderApiResponse>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/print-orders/${encodeURIComponent(orderId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(updates),
+      });
+
+      return await handleApiResponse<PrintOrderApiResponse>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+
+  // Update print order status
+  updateStatus: async (orderId: string, updates: { orderStatus?: string; paymentStatus?: string }): Promise<ApiResponse<Partial<PrintOrderApiResponse>>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/print-orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(updates),
+      });
+
+      return await handleApiResponse<Partial<PrintOrderApiResponse>>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+};
+
+export const invoiceApi = {
+  // Generate invoice for an order
+  generate: async (orderId: string): Promise<ApiResponse<InvoiceApiResponse>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/invoices/generate/${encodeURIComponent(orderId)}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      return await handleApiResponse<InvoiceApiResponse>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+
+  // Get invoice by number
+  getByNumber: async (invoiceNumber: string): Promise<ApiResponse<InvoiceApiResponse>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/invoices/${encodeURIComponent(invoiceNumber)}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      return await handleApiResponse<InvoiceApiResponse>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+
+  // Update invoice status
+  updateStatus: async (invoiceNumber: string, invoiceStatus: string): Promise<ApiResponse<Partial<InvoiceApiResponse>>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/invoices/${encodeURIComponent(invoiceNumber)}/status`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ invoiceStatus }),
+      });
+
+      return await handleApiResponse<Partial<InvoiceApiResponse>>(response);
     } catch (error) {
       if (error instanceof ApiError) {
         throw error;

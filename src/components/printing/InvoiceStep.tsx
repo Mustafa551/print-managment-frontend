@@ -1,10 +1,12 @@
+import { useState, useEffect } from 'react';
 import { usePrinting } from '@/contexts/PrintingContext';
 import { PRICE_PER_PAGE } from '@/types/printing';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { ArrowLeft, ArrowRight, FileText, User, Printer, Receipt, Download } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileText, User, Printer, Receipt, Download, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { invoiceApi, ApiError, InvoiceApiResponse } from '@/lib/api';
 
 export const InvoiceStep = () => {
   const { 
@@ -20,15 +22,167 @@ export const InvoiceStep = () => {
     prevStep 
   } = usePrinting();
   const { toast } = useToast();
+  const [invoice, setInvoice] = useState<InvoiceApiResponse | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  // Generate invoice when component mounts
+  useEffect(() => {
+    generateInvoice();
+  }, []);
+
+  const generateInvoice = async () => {
+    setIsGenerating(true);
+    
+    try {
+      const response = await invoiceApi.generate(orderId);
+      
+      if (response.success && response.data) {
+        setInvoice(response.data);
+        toast({
+          title: 'Invoice generated!',
+          description: `Invoice ${response.data.invoiceNumber} has been created.`,
+        });
+      }
+    } catch (error) {
+      console.error('Error generating invoice:', error);
+      
+      if (error instanceof ApiError) {
+        toast({
+          title: 'Error generating invoice',
+          description: error.message,
+          variant: 'destructive',
+        });
+      } else {
+        toast({
+          title: 'Connection Error',
+          description: 'Unable to generate invoice. Please check your internet connection and try again.',
+          variant: 'destructive',
+        });
+      }
+    } finally {
+      setIsGenerating(false);
+    }
+  };
 
   const handleDownloadInvoice = () => {
+    if (!invoice) return;
+    
+    // Create a simple text-based invoice for download
+    const invoiceText = `
+STUDENT PRINT CENTER - INVOICE
+==============================
+
+Invoice Number: ${invoice.invoiceNumber}
+Order ID: ${invoice.invoiceData.orderId}
+Date: ${new Date(invoice.invoiceData.invoiceDate).toLocaleDateString('en-IN')}
+
+STUDENT DETAILS:
+Name: ${invoice.invoiceData.studentDetails.name}
+Student ID: ${invoice.invoiceData.studentDetails.studentId}
+Department: ${invoice.invoiceData.studentDetails.department}
+Email: ${invoice.invoiceData.studentDetails.email}
+Phone: ${invoice.invoiceData.studentDetails.phone}
+
+PRINT DETAILS:
+Type: ${invoice.invoiceData.printDetails.printType} Printing
+${invoice.invoiceData.printDetails.bookDetails ? `Book: ${invoice.invoiceData.printDetails.bookDetails.title}` : ''}
+${invoice.invoiceData.printDetails.uploadedFile ? `File: ${invoice.invoiceData.printDetails.uploadedFile.name}` : ''}
+
+ORDER BREAKDOWN:
+${invoice.invoiceData.printOptions.map(opt => 
+  `${opt.label}: ${opt.pages} pages × ${opt.quantity} copies (${opt.isDoubleSided ? 'Double' : 'Single'}-sided) = Rs. ${opt.subtotal}`
+).join('\n')}
+
+SUMMARY:
+Total Pages: ${invoice.invoiceData.summary.totalPages}
+Total Sheets: ${invoice.invoiceData.summary.totalSheets}
+Rate: Rs. ${invoice.invoiceData.summary.pricePerPage}/page
+Subtotal: Rs. ${invoice.invoiceData.summary.subtotal}
+Tax: Rs. ${invoice.invoiceData.summary.tax}
+TOTAL AMOUNT: Rs. ${invoice.invoiceData.summary.totalAmount}
+
+Estimated Completion: ${new Date(invoice.invoiceData.estimatedCompletion).toLocaleString('en-IN')}
+
+Thank you for using Student Print Center!
+    `.trim();
+
+    const blob = new Blob([invoiceText], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Invoice-${invoice.invoiceNumber}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
     toast({
       title: 'Invoice Downloaded',
-      description: 'Your invoice has been saved as PDF.',
+      description: 'Your invoice has been saved as a text file.',
     });
   };
 
-  const activeOptions = printOptions.filter(opt => opt.pages > 0);
+  const handleContinue = async () => {
+    if (!invoice) {
+      toast({
+        title: 'Invoice not ready',
+        description: 'Please wait for the invoice to be generated.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setIsLoading(true);
+    
+    try {
+      // Here you could add any additional processing before proceeding to payment
+      nextStep();
+    } catch (error) {
+      console.error('Error proceeding to payment:', error);
+      toast({
+        title: 'Error',
+        description: 'Unable to proceed to payment. Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  if (isGenerating) {
+    return (
+      <div className="animate-fade-in flex items-center justify-center min-h-[400px]">
+        <Card className="max-w-md mx-auto shadow-soft">
+          <CardContent className="p-8 text-center">
+            <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4 text-primary" />
+            <h3 className="text-lg font-semibold mb-2">Generating Invoice</h3>
+            <p className="text-muted-foreground">Please wait while we prepare your invoice...</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!invoice) {
+    return (
+      <div className="animate-fade-in flex items-center justify-center min-h-[400px]">
+        <Card className="max-w-md mx-auto shadow-soft">
+          <CardContent className="p-8 text-center">
+            <Receipt className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+            <h3 className="text-lg font-semibold mb-2">Invoice Not Available</h3>
+            <p className="text-muted-foreground mb-4">Unable to generate invoice. Please try again.</p>
+            <Button onClick={generateInvoice} className="gap-2">
+              <Receipt className="w-4 h-4" />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const activeOptions = invoice.invoiceData.printOptions;
 
   return (
     <div className="animate-fade-in">
@@ -41,12 +195,15 @@ export const InvoiceStep = () => {
                 <Receipt className="w-8 h-8" />
                 <div>
                   <h2 className="text-xl font-bold">Print Order Invoice</h2>
-                  <p className="text-primary-foreground/80 text-sm">Order ID: {orderId}</p>
+                  <p className="text-primary-foreground/80 text-sm">Order ID: {invoice.invoiceData.orderId}</p>
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-sm text-primary-foreground/80">Date</p>
-                <p className="font-medium">{new Date().toLocaleDateString('en-IN')}</p>
+                <p className="text-sm text-primary-foreground/80">Invoice #</p>
+                <p className="font-medium">{invoice.invoiceNumber}</p>
+                <p className="text-xs text-primary-foreground/60 mt-1">
+                  {new Date(invoice.invoiceData.invoiceDate).toLocaleDateString('en-IN')}
+                </p>
               </div>
             </div>
           </div>
@@ -61,23 +218,23 @@ export const InvoiceStep = () => {
               <div className="grid gap-2 sm:grid-cols-2 text-sm bg-muted/50 rounded-lg p-4">
                 <div>
                   <span className="text-muted-foreground">Name:</span>
-                  <span className="ml-2 font-medium">{studentDetails.name}</span>
+                  <span className="ml-2 font-medium">{invoice.invoiceData.studentDetails.name}</span>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Student ID:</span>
-                  <span className="ml-2 font-medium">{studentDetails.studentId}</span>
+                  <span className="ml-2 font-medium">{invoice.invoiceData.studentDetails.studentId}</span>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Department:</span>
-                  <span className="ml-2 font-medium">{studentDetails.department}</span>
+                  <span className="ml-2 font-medium">{invoice.invoiceData.studentDetails.department}</span>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Email:</span>
-                  <span className="ml-2 font-medium">{studentDetails.email}</span>
+                  <span className="ml-2 font-medium">{invoice.invoiceData.studentDetails.email}</span>
                 </div>
                 <div className="sm:col-span-2">
                   <span className="text-muted-foreground">Phone:</span>
-                  <span className="ml-2 font-medium">{studentDetails.phone}</span>
+                  <span className="ml-2 font-medium">{invoice.invoiceData.studentDetails.phone}</span>
                 </div>
               </div>
             </div>
@@ -93,18 +250,18 @@ export const InvoiceStep = () => {
               <div className="bg-muted/50 rounded-lg p-4 text-sm">
                 <div className="flex items-center gap-2 mb-2">
                   <span className="text-muted-foreground">Type:</span>
-                  <span className="font-medium capitalize">{printType} Printing</span>
+                  <span className="font-medium capitalize">{invoice.invoiceData.printDetails.printType} Printing</span>
                 </div>
-                {printType === 'book' && bookDetails && (
+                {invoice.invoiceData.printDetails.bookDetails && (
                   <div className="flex items-center gap-2">
                     <span className="text-muted-foreground">Book:</span>
-                    <span className="font-medium">{bookDetails.title}</span>
+                    <span className="font-medium">{invoice.invoiceData.printDetails.bookDetails.title}</span>
                   </div>
                 )}
-                {printType === 'document' && uploadedFile && (
+                {invoice.invoiceData.printDetails.uploadedFile && (
                   <div className="flex items-center gap-2">
                     <span className="text-muted-foreground">File:</span>
-                    <span className="font-medium">{uploadedFile.name}</span>
+                    <span className="font-medium">{invoice.invoiceData.printDetails.uploadedFile.name}</span>
                   </div>
                 )}
               </div>
@@ -132,12 +289,6 @@ export const InvoiceStep = () => {
                   </thead>
                   <tbody>
                     {activeOptions.map((option) => {
-                      const effectivePages = option.isDoubleSided 
-                        ? Math.ceil(option.pages / 2) 
-                        : option.pages;
-                      const totalSheets = effectivePages * option.quantity;
-                      const subtotal = totalSheets * PRICE_PER_PAGE;
-
                       return (
                         <tr key={option.type} className="border-b border-border/50">
                           <td className="py-2 px-3">{option.label}</td>
@@ -146,8 +297,8 @@ export const InvoiceStep = () => {
                           <td className="py-2 px-3 text-center">
                             {option.isDoubleSided ? 'Double' : 'Single'}
                           </td>
-                          <td className="py-2 px-3 text-center">{totalSheets}</td>
-                          <td className="py-2 px-3 text-right">Rs. {subtotal.toLocaleString('en-IN')}</td>
+                          <td className="py-2 px-3 text-center">{option.totalSheets}</td>
+                          <td className="py-2 px-3 text-right">Rs. {option.subtotal.toLocaleString('en-IN')}</td>
                         </tr>
                       );
                     })}
@@ -155,16 +306,16 @@ export const InvoiceStep = () => {
                   <tfoot>
                     <tr className="bg-primary/5">
                       <td colSpan={4} className="py-3 px-3 font-semibold">Total</td>
-                      <td className="py-3 px-3 text-center font-semibold">{getTotalPages()}</td>
+                      <td className="py-3 px-3 text-center font-semibold">{invoice.invoiceData.summary.totalSheets}</td>
                       <td className="py-3 px-3 text-right font-bold text-primary text-lg">
-                        Rs. {getTotalCost().toLocaleString('en-IN')}
+                        Rs. {invoice.invoiceData.summary.totalAmount.toLocaleString('en-IN')}
                       </td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
               <p className="text-xs text-muted-foreground mt-2 text-right">
-                Rate: Rs. {PRICE_PER_PAGE} per page
+                Rate: Rs. {invoice.invoiceData.summary.pricePerPage} per page
               </p>
             </div>
           </CardContent>
@@ -177,13 +328,32 @@ export const InvoiceStep = () => {
             Back
           </Button>
           <div className="flex gap-3">
-            <Button variant="secondary" onClick={handleDownloadInvoice} className="gap-2">
+            <Button 
+              variant="secondary" 
+              onClick={handleDownloadInvoice} 
+              className="gap-2"
+              disabled={!invoice}
+            >
               <Download className="w-4 h-4" />
-              Download PDF
+              Download Invoice
             </Button>
-            <Button onClick={nextStep} size="lg" className="gap-2">
-              Proceed to Payment
-              <ArrowRight className="w-4 h-4" />
+            <Button 
+              onClick={handleContinue} 
+              size="lg" 
+              className="gap-2"
+              disabled={isLoading || !invoice}
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Processing...
+                </>
+              ) : (
+                <>
+                  Proceed to Payment
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </Button>
           </div>
         </div>

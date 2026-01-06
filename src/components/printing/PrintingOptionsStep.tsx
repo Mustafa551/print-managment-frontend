@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { usePrinting } from '@/contexts/PrintingContext';
 import { PrintOption, PRICE_PER_PAGE } from '@/types/printing';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -5,8 +6,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { ArrowLeft, ArrowRight, Printer, Palette, Image } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Printer, Palette, Image, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { printOrderApi, ApiError } from '@/lib/api';
 
 const printTypeIcons = {
   blackWhite: Printer,
@@ -21,12 +23,15 @@ export const PrintingOptionsStep = () => {
     printType,
     bookDetails,
     uploadedFile,
+    orderId,
     getTotalPages,
     getTotalCost,
+    getEstimatedCompletion,
     nextStep, 
     prevStep 
   } = usePrinting();
   const { toast } = useToast();
+  const [isLoading, setIsLoading] = useState(false);
 
   const suggestedPages = printType === 'book' 
     ? bookDetails?.totalPages || 0 
@@ -38,7 +43,7 @@ export const PrintingOptionsStep = () => {
     setPrintOptions(newOptions);
   };
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     const hasPages = printOptions.some(opt => opt.pages > 0);
     
     if (!hasPages) {
@@ -50,7 +55,45 @@ export const PrintingOptionsStep = () => {
       return;
     }
 
-    nextStep();
+    // Update print order with print options
+    setIsLoading(true);
+    
+    try {
+      const updateData = {
+        printOptions,
+        totalPages: getTotalPages(),
+        totalCost: getTotalCost(),
+        estimatedCompletion: getEstimatedCompletion(),
+      };
+
+      const response = await printOrderApi.update(orderId, updateData);
+      
+      if (response.success) {
+        toast({
+          title: 'Print options saved!',
+          description: 'Your printing preferences have been updated.',
+        });
+        nextStep();
+      }
+    } catch (error) {
+      console.error('Error updating print options:', error);
+      
+      if (error instanceof ApiError) {
+        toast({
+          title: 'Error saving options',
+          description: error.message,
+          variant: 'destructive',
+        });
+      } else {
+        toast({
+          title: 'Connection Error',
+          description: 'Unable to save your print options. Please check your internet connection and try again.',
+          variant: 'destructive',
+        });
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -156,9 +199,23 @@ export const PrintingOptionsStep = () => {
               <ArrowLeft className="w-4 h-4" />
               Back
             </Button>
-            <Button onClick={handleContinue} size="lg" className="gap-2">
-              Continue to Invoice
-              <ArrowRight className="w-4 h-4" />
+            <Button 
+              onClick={handleContinue} 
+              size="lg" 
+              className="gap-2"
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Saving Options...
+                </>
+              ) : (
+                <>
+                  Continue to Invoice
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </Button>
           </div>
         </CardContent>

@@ -4,24 +4,32 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { BookOpen, FileText, Upload, ArrowLeft, ArrowRight, X, File } from 'lucide-react';
+import { BookOpen, FileText, Upload, ArrowLeft, ArrowRight, X, File, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { printOrderApi, ApiError } from '@/lib/api';
 
 export const PrintTypeStep = () => {
   const { 
+    studentDetails,
     printType, 
     setPrintType, 
     bookDetails, 
     setBookDetails, 
     uploadedFile, 
     setUploadedFile,
+    printOptions,
+    orderId,
+    getTotalPages,
+    getTotalCost,
+    getEstimatedCompletion,
     nextStep, 
     prevStep 
   } = usePrinting();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleFileUpload = (file: File) => {
     const allowedTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
@@ -45,7 +53,18 @@ export const PrintTypeStep = () => {
     }
 
     // Simulate page count detection (in real app, use pdf.js or similar)
-    const estimatedPages = Math.max(1, Math.floor(file.size / 50000));
+    let estimatedPages = 1;
+    
+    if (file.type === 'application/pdf') {
+      // For PDF files, estimate 1 page per 100KB (rough estimate)
+      estimatedPages = Math.max(1, Math.floor(file.size / 100000));
+    } else {
+      // For Word documents, estimate 1 page per 50KB
+      estimatedPages = Math.max(1, Math.floor(file.size / 50000));
+    }
+    
+    // Cap at reasonable maximum
+    estimatedPages = Math.min(estimatedPages, 500);
     
     setUploadedFile({
       name: file.name,
@@ -79,7 +98,7 @@ export const PrintTypeStep = () => {
     }
   };
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (!printType) {
       toast({
         title: 'Select print type',
@@ -107,7 +126,50 @@ export const PrintTypeStep = () => {
       return;
     }
 
-    nextStep();
+    // Save print order to database
+    setIsLoading(true);
+    
+    try {
+      const orderData = {
+        orderId,
+        studentId: studentDetails.studentId,
+        printType,
+        bookDetails: printType === 'book' ? bookDetails : undefined,
+        uploadedFile: printType === 'document' ? uploadedFile : undefined,
+        printOptions,
+        totalPages: getTotalPages(),
+        totalCost: getTotalCost(),
+        estimatedCompletion: getEstimatedCompletion(),
+      };
+
+      const response = await printOrderApi.create(orderData);
+      
+      if (response.success) {
+        toast({
+          title: 'Print order created!',
+          description: `Order ${orderId} has been saved. You can now configure print options.`,
+        });
+        nextStep();
+      }
+    } catch (error) {
+      console.error('Error creating print order:', error);
+      
+      if (error instanceof ApiError) {
+        toast({
+          title: 'Error creating order',
+          description: error.message,
+          variant: 'destructive',
+        });
+      } else {
+        toast({
+          title: 'Connection Error',
+          description: 'Unable to save your order. Please check your internet connection and try again.',
+          variant: 'destructive',
+        });
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const formatFileSize = (bytes: number) => {
@@ -287,9 +349,23 @@ export const PrintTypeStep = () => {
               <ArrowLeft className="w-4 h-4" />
               Back
             </Button>
-            <Button onClick={handleContinue} size="lg" className="gap-2">
-              Continue
-              <ArrowRight className="w-4 h-4" />
+            <Button 
+              onClick={handleContinue} 
+              size="lg" 
+              className="gap-2"
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Creating Order...
+                </>
+              ) : (
+                <>
+                  Continue
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </Button>
           </div>
         </CardContent>
