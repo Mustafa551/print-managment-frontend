@@ -6,9 +6,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Truck, Building, CheckCircle2, MapPin, Calendar, Clock } from 'lucide-react';
+import { ArrowLeft, Truck, Building, CheckCircle2, MapPin, Calendar, Clock, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { orderApi, ApiError } from '@/lib/api';
 
 export const DeliveryStep = () => {
   const { 
@@ -26,6 +27,7 @@ export const DeliveryStep = () => {
   } = usePrinting();
   const { toast } = useToast();
   const [isConfirmed, setIsConfirmed] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const validateDelivery = () => {
@@ -46,7 +48,7 @@ export const DeliveryStep = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleConfirmOrder = () => {
+  const handleConfirmOrder = async () => {
     if (!deliveryMethod) {
       toast({
         title: 'Select delivery option',
@@ -64,11 +66,47 @@ export const DeliveryStep = () => {
       return;
     }
 
-    setIsConfirmed(true);
-    toast({
-      title: 'Order Placed Successfully!',
-      description: 'You will receive a confirmation email shortly.',
-    });
+    setIsProcessing(true);
+
+    try {
+      const orderData = {
+        orderId,
+        deliveryMethod,
+        deliveryDetails: deliveryMethod === 'delivery' ? deliveryDetails : undefined,
+        collectionDetails: deliveryMethod === 'selfCollection' ? collectionDetails : undefined,
+      };
+
+      console.log('Completing order:', orderData);
+
+      const response = await orderApi.completeOrder(orderData);
+      
+      if (response.success) {
+        setIsConfirmed(true);
+        
+        toast({
+          title: 'Order Completed Successfully!',
+          description: 'You will receive a confirmation email shortly.',
+        });
+      }
+    } catch (error) {
+      console.error('Error completing order:', error);
+      
+      if (error instanceof ApiError) {
+        toast({
+          title: 'Error completing order',
+          description: error.message,
+          variant: 'destructive',
+        });
+      } else {
+        toast({
+          title: 'Connection Error',
+          description: 'Unable to complete your order. Please check your connection and try again.',
+          variant: 'destructive',
+        });
+      }
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleNewOrder = () => {
@@ -378,10 +416,19 @@ export const DeliveryStep = () => {
               onClick={handleConfirmOrder} 
               size="lg" 
               className="gap-2"
-              disabled={!deliveryMethod}
+              disabled={!deliveryMethod || isProcessing}
             >
-              <CheckCircle2 className="w-5 h-5" />
-              Confirm Order
+              {isProcessing ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  Completing Order...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-5 h-5" />
+                  Confirm Order
+                </>
+              )}
             </Button>
           </div>
         </CardContent>

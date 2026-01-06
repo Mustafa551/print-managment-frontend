@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, ArrowRight, CreditCard, CheckCircle2, Clock, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { paymentApi, ApiError } from '@/lib/api';
 
 export const PaymentStep = () => {
   const { 
@@ -23,16 +24,44 @@ export const PaymentStep = () => {
   const handlePayment = async () => {
     setIsProcessing(true);
     
-    // Simulate payment processing
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    setPaymentStatus('paid');
-    setIsProcessing(false);
-    
-    toast({
-      title: 'Payment Successful!',
-      description: 'Your print order has been confirmed.',
-    });
+    try {
+      const paymentData = {
+        orderId,
+        paymentMethod: 'mock' as const,
+        paymentAmount: getTotalCost(),
+      };
+
+      console.log('Processing payment:', paymentData);
+
+      const response = await paymentApi.processPayment(paymentData);
+      
+      if (response.success) {
+        setPaymentStatus('paid');
+        
+        toast({
+          title: 'Payment Successful!',
+          description: `Transaction ID: ${response.data?.transactionId}`,
+        });
+      }
+    } catch (error) {
+      console.error('Error processing payment:', error);
+      
+      if (error instanceof ApiError) {
+        toast({
+          title: 'Payment Failed',
+          description: error.message,
+          variant: 'destructive',
+        });
+      } else {
+        toast({
+          title: 'Payment Error',
+          description: 'Unable to process payment. Please check your connection and try again.',
+          variant: 'destructive',
+        });
+      }
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   return (

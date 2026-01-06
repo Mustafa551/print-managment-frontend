@@ -47,6 +47,48 @@ export interface UpdatePrintOrderRequest {
   estimatedCompletion?: string;
 }
 
+export interface PaymentRequest {
+  orderId: string;
+  paymentMethod: 'mock' | 'card' | 'upi' | 'cash';
+  paymentAmount: number;
+}
+
+export interface PaymentResponse {
+  orderId: string;
+  transactionId: string;
+  paymentStatus: 'paid' | 'unpaid';
+  orderStatus: string;
+  paymentAmount: number;
+  paymentMethod: string;
+  processedAt: string;
+  updatedAt: string;
+}
+
+export interface CompleteOrderRequest {
+  orderId: string;
+  deliveryMethod: 'delivery' | 'selfCollection';
+  deliveryDetails?: DeliveryDetails;
+  collectionDetails?: CollectionDetails;
+}
+
+export interface OrderStatusResponse {
+  orderId: string;
+  studentDetails: {
+    name: string;
+    email: string;
+    phone: string;
+  };
+  orderStatus: string;
+  paymentStatus: string;
+  deliveryMethod?: string;
+  deliveryDetails?: DeliveryDetails;
+  collectionDetails?: CollectionDetails;
+  totalAmount: number;
+  estimatedCompletion: string;
+  completedAt?: string;
+  createdAt: string;
+}
+
 export interface InvoiceApiResponse {
   invoiceNumber: string;
   orderId: string;
@@ -102,6 +144,11 @@ export interface InvoiceApiResponse {
 }
 
 export interface PrintOrderApiResponse {
+  id: number;
+  orderId: string;
+  studentId: string;
+  studentName?: string;
+  studentEmail?: string;
   studentPhone?: string;
   printType: 'book' | 'document';
   bookDetails?: BookDetails;
@@ -329,6 +376,88 @@ export const invoiceApi = {
       });
 
       return await handleApiResponse<Partial<InvoiceApiResponse>>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+};
+
+export const paymentApi = {
+  // Process payment for an order
+  processPayment: async (paymentData: PaymentRequest): Promise<ApiResponse<PaymentResponse>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/payments/process`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(paymentData),
+      });
+
+      return await handleApiResponse<PaymentResponse>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+
+  // Get payment status for an order
+  getPaymentStatus: async (orderId: string): Promise<ApiResponse<Partial<PaymentResponse>>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/payments/${encodeURIComponent(orderId)}/status`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      return await handleApiResponse<Partial<PaymentResponse>>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+};
+
+export const orderApi = {
+  // Complete an order with delivery details
+  completeOrder: async (orderData: CompleteOrderRequest): Promise<ApiResponse<OrderStatusResponse>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/orders/complete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(orderData),
+      });
+
+      return await handleApiResponse<OrderStatusResponse>(response);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      throw new ApiError(500, 'Network error occurred');
+    }
+  },
+
+  // Get order status and details
+  getOrderStatus: async (orderId: string): Promise<ApiResponse<OrderStatusResponse>> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/orders/${encodeURIComponent(orderId)}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      return await handleApiResponse<OrderStatusResponse>(response);
     } catch (error) {
       if (error instanceof ApiError) {
         throw error;
