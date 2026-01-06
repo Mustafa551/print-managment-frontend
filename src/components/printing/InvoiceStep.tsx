@@ -404,7 +404,7 @@ Thank you for using Student Print Center!
             Back
           </Button>
           <div className="flex gap-3">
-            <Button 
+            {/* <Button 
               variant="outline" 
               onClick={generateInvoice} 
               className="gap-2"
@@ -416,7 +416,7 @@ Thank you for using Student Print Center!
                 <Receipt className="w-4 h-4" />
               )}
               Regenerate Invoice
-            </Button>
+            </Button> */}
             <Button 
               variant="secondary" 
               onClick={handleDownloadInvoice} 
